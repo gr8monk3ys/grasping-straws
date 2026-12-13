@@ -84,9 +84,16 @@ const bagLen = (page) =>
 // verification suite nobody can run is a verification suite nobody runs. CI
 // installs the pinned browser and passes nothing, so this is a local escape
 // hatch, not a change to what CI proves.
-const browser = await chromium.launch(
-  process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}
-);
+//
+// Chromium does not always fall back to software WebGL on a host without a GPU
+// (current builds never do unless SwiftShader is allowed), so the shader checks
+// would pass or fail depending on the host's GL. The flag lets Chromium fall back to software
+// WebGL; a host with a GPU still uses it. It is "unsafe" only for untrusted
+// web content, and this browser only loads the locally built site.
+const browser = await chromium.launch({
+  args: ["--enable-unsafe-swiftshader"],
+  ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
+});
 
 // ---- mobile, light, fresh visitor -----------------------------------
 const ctx = await browser.newContext({ colorScheme: "light", viewport: { width: 390, height: 844 } });
@@ -131,6 +138,20 @@ check("Fraunces exposes a working optical-size axis", await page.evaluate(() => 
   return Math.abs(small - large) > 20;
 }));
 await page.screenshot({ path: path.join(SHOTS, "shot-1-facedown-light.png") });
+
+// ---- the voiced demo, below the table -----------------------------------
+const demo = page.locator('video[aria-label="Grasping Straws demo video"]');
+check("front page has the demo video, with controls", (await demo.count()) === 1 && (await demo.getAttribute("controls")) !== null);
+check("the demo starts below the first screen", await demo.evaluate((el) => el.getBoundingClientRect().top >= innerHeight));
+const demoRes = await page.request.get(BASE + "/videos/grasping-straws-demo.mp4");
+check("the demo file is served as video/mp4", demoRes.ok() && /video\/mp4/.test(demoRes.headers()["content-type"] ?? ""));
+const hashBeforeDemo = await page.evaluate(() => location.hash);
+await demo.focus();
+await page.keyboard.press("Space");
+await page.waitForTimeout(200);
+check("space on the demo does not deal a card", (await page.evaluate(() => location.hash)) === hashBeforeDemo);
+await demo.evaluate((el) => { el.pause(); el.blur(); });
+await page.evaluate(() => window.scrollTo(0, 0));
 
 // ---- object structure: the flip must be real, not a content swap --------
 check("both face slots exist in the DOM", (await page.locator(".face").count()) === 2);
