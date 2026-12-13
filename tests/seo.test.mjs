@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GET as robots } from "../src/pages/robots.txt.ts";
-import { GET as llms } from "../src/pages/llms.txt.ts";
+import { GET as llms, printedDeckLine } from "../src/pages/llms.txt.ts";
 import { HOME, homeJsonLd } from "../src/seo.ts";
 
 const site = new URL("https://straws.lscaturchio.xyz");
@@ -21,6 +21,17 @@ test("llms.txt says what the deck is and links both editions", async () => {
   assert.match(body, /^# Grasping Straws\?\n\n> Grasping Straws\? is /);
   assert.ok(body.includes("(https://straws.lscaturchio.xyz/night/)"));
   assert.ok(body.includes("https://lscaturchio.xyz"));
+});
+
+test("llms.txt names only the printed editions that are listed", () => {
+  const store = (paper, night) => ({ paper: { url: paper, price: "" }, night: { url: night, price: "" } });
+  assert.match(printedDeckLine(store("", "")), /planned; it is not on sale yet/);
+  assert.equal(printedDeckLine(store("https://shop.example/p", "")),
+    "A printed Paper edition in a rigid box is printed to order; the Night edition is not on sale yet.");
+  assert.equal(printedDeckLine(store("", "https://shop.example/n")),
+    "A printed Night edition in a rigid box is printed to order; the Paper edition is not on sale yet.");
+  assert.equal(printedDeckLine(store("https://shop.example/p", "https://shop.example/n")),
+    "A printed deck in a rigid box, in both editions, is printed to order.");
 });
 
 test("the home page title and description are search-length", () => {

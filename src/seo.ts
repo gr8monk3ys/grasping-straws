@@ -1,8 +1,7 @@
 /*
  * What search engines and AI answer engines read about the site as a whole:
  * the home page's title and description, and its JSON-LD. Only facts the
- * site itself states; no ratings, no user counts, no price until an edition
- * is on sale (config.ts STORE).
+ * site itself states; no ratings, no user counts.
  */
 import { DECK_NAME } from "./config.ts";
 
