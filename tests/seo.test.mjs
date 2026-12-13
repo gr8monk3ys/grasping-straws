@@ -18,7 +18,11 @@ test("robots.txt names each search and AI answer bot, and the sitemap", async ()
 
 test("llms.txt says what the deck is and links both editions", async () => {
   const body = await llms({ site }).text();
-  assert.match(body, /^# Grasping Straws\?\n\n> Grasping Straws\? is /);
+  assert.match(body, /^# Grasping Straws\?\n\n> Grasping Straws is /);
+  // House style (PRODUCT.md): running prose drops the name's "?" and uses typographic quotes only.
+  const [, ...rest] = body.split("\n");
+  assert.ok(!rest.join("\n").includes("?"), "a ? outside the heading");
+  assert.ok(!/['"]/.test(body), "a straight quote or apostrophe");
   assert.ok(body.includes("(https://straws.lscaturchio.xyz/night/)"));
   assert.ok(body.includes("https://lscaturchio.xyz"));
 });
