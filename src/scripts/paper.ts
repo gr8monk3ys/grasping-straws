@@ -75,9 +75,9 @@ type Sheet = {
   gl: WebGLRenderingContext;
   u: Record<string, WebGLUniformLocation | null>;
   face: HTMLElement;
-  // The angle and theme this sheet was last fully painted at, so a rest
-  // that changes neither is not repainted. Null while a paint is partial.
-  painted: { angle: number; dark: number } | null;
+  // The angle and stock colour this sheet was last fully painted at, so a
+  // rest that changes neither is not repainted. Null while a paint is partial.
+  painted: { angle: number; stock: string } | null;
 };
 
 function compile(gl: WebGLRenderingContext, src: string, kind: number): WebGLShader | null {
@@ -167,7 +167,6 @@ export function mountPaper(faces: HTMLElement[], inner: HTMLElement): Paper | nu
   // never sees the buffer's initial black.
   let ready = false;
 
-  const dark = window.matchMedia("(prefers-color-scheme: dark)");
   let raf = 0;
 
   // Returns whether any buffer was reallocated. Assigning canvas.width CLEARS
@@ -200,33 +199,39 @@ export function mountPaper(faces: HTMLElement[], inner: HTMLElement): Paper | nu
     return Math.atan2(-m.m13, m.m11);
   }
 
-  function paint(s: Sheet, angle: number, isDark: number): void {
+  // The theme is read off the face itself, never off the OS: the masthead
+  // toggle can put Paper stock on a machine set to dark, and the sheet has
+  // to be whatever the ink above it was set against.
+  const stockOf = (s: Sheet): string => getComputedStyle(s.face).backgroundColor;
+
+  function paint(s: Sheet, angle: number): void {
     const { gl, u } = s;
+    const stock = stockOf(s);
+    const paper = rgb(stock);
+    const isDark = paper[0] + paper[1] + paper[2] < 1.5 ? 1 : 0;
     gl.uniform2f(u.res, s.canvas.width, s.canvas.height);
-    gl.uniform3fv(u.paper, rgb(getComputedStyle(s.face).backgroundColor));
+    gl.uniform3fv(u.paper, paper);
     gl.uniform1f(u.angle, angle);
     gl.uniform1f(u.dark, isDark);
     gl.uniform1f(u.fibre, isDark ? 0.03 : 0.016);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    s.painted = { angle, dark: isDark };
+    s.painted = { angle, stock };
   }
 
   function draw(angle: number): void {
-    const isDark = dark.matches ? 1 : 0;
-    for (const s of sheets) paint(s, angle, isDark);
+    for (const s of sheets) paint(s, angle);
   }
 
-  // Settle onto the current angle and theme. A rest that changes neither —
+  // Settle onto the current angle and stock. A rest that changes neither —
   // the ResizeObserver's first callback, a settle after a mount that already
   // painted this angle — costs nothing: the full-card draw is the one
   // expensive thing here and must not run for no reason.
   function rest(): void {
     const cleared = resize();
     const angle = currentAngle();
-    const isDark = dark.matches ? 1 : 0;
     for (const s of sheets) {
       const p = s.painted;
-      if (cleared || !p || p.angle !== angle || p.dark !== isDark) paint(s, angle, isDark);
+      if (cleared || !p || p.angle !== angle || p.stock !== stockOf(s)) paint(s, angle);
     }
   }
 
@@ -249,12 +254,12 @@ export function mountPaper(faces: HTMLElement[], inner: HTMLElement): Paper | nu
   // octaves of fbm over a whole card at DPR 2 is the one expensive draw in
   // the mount, and a software renderer can take longer than a frame on it.
   const STRIPS = 8;
-  function paintStrip(s: Sheet, i: number, angle: number, isDark: number): void {
+  function paintStrip(s: Sheet, i: number, angle: number): void {
     const { gl, canvas } = s;
     const h = Math.ceil(canvas.height / STRIPS);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, i * h, canvas.width, h);
-    paint(s, angle, isDark);
+    paint(s, angle);
     gl.disable(gl.SCISSOR_TEST);
     // Draw calls are queued, not executed: without this the whole card's
     // raster lands in one task when the canvas is first composited, which
@@ -288,7 +293,7 @@ export function mountPaper(faces: HTMLElement[], inner: HTMLElement): Paper | nu
   for (let n = 0; n < faces.length; n++) {
     for (let i = 0; i < STRIPS; i++) {
       steps.push(() => {
-        paintStrip(sheets[n]!, i, currentAngle(), dark.matches ? 1 : 0);
+        paintStrip(sheets[n]!, i, currentAngle());
         return true;
       });
     }
@@ -303,7 +308,9 @@ export function mountPaper(faces: HTMLElement[], inner: HTMLElement): Paper | nu
     }
     const ro = new ResizeObserver(rest);
     ro.observe(faces[0]!);
-    dark.addEventListener("change", rest);
+    // The stock changes with the OS setting or with the visitor's own choice.
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rest);
+    new MutationObserver(rest).observe(document.documentElement, { attributeFilter: ["data-theme"] });
     ready = true;
     document.documentElement.classList.add("gl");
     // The card may have turned or resized while the sheets were being
@@ -349,7 +356,7 @@ export function mountPaper(faces: HTMLElement[], inner: HTMLElement): Paper | nu
       // apply on that frame: both sheets have to be repainted or the hidden
       // one is left black, ready to flash on the next flip.
       if (resize()) draw(angle);
-      else paint(sheets[frontIndex(angle)]!, angle, dark.matches ? 1 : 0);
+      else paint(sheets[frontIndex(angle)]!, angle);
     },
   };
 }

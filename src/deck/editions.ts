@@ -69,8 +69,8 @@ export const EDITIONS: Record<EditionKey, Edition> = {
     ids: [101, 152],
     palette: NIGHT,
     reversed: true,
-    subtitle: ["fifty-two questions for", "whoever is making it"],
-    blurb: "Fifty-two questions for the person making it, for when the piece is not the problem.",
+    subtitle: ["fifty-two prompts for", "whoever is making it"],
+    blurb: "Fifty-two prompts for the person making it, for when the piece is not the problem.",
     instructions: [
       "This deck is not about the work. It is about whoever is making it.",
       "Draw one card, alone. Answer it before you touch anything. If the answer comes quickly, it is the rehearsed one; ask again.",

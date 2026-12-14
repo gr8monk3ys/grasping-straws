@@ -43,9 +43,7 @@ export const TABLES: Record<EditionKey, Table> = {
     storageKey: "grasping-straws.night.v1",
     cards: liveCards(nightEntries),
     about: "prompts from the Night edition, for the person making the work.",
-    // Not the box's sentence: that one calls every card a question, and
-    // about half of them are orders.
-    blurb: "Fifty-two prompts for the person making it, for when the piece is not the problem.",
+    blurb: EDITIONS.night.blurb,
   },
 };
 

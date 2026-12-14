@@ -961,6 +961,28 @@ check("paper shader mounts on both faces", glState.mounted && glState.canvases =
 check("shader supersedes the CSS grain once it links", glState.cssGrain === "none");
 check("card text stays real DOM, never rasterised into the canvas", glState.textIsDom);
 
+// The sheet has to follow the theme the page resolved to, not the OS: on a
+// machine set to dark, choosing Light used to leave Night stock under Paper's
+// ink, an unreadable black card, until the next flip repainted it.
+const ctxGlDark = await browser.newContext({ colorScheme: "dark", viewport: { width: 390, height: 844 } });
+const pgd = await ctxGlDark.newPage();
+await pgd.goto(BASE + "/", { waitUntil: "networkidle" });
+await pgd.hover("#deck");
+await pgd.waitForFunction(() => document.documentElement.classList.contains("gl"));
+await pgd.click("#theme");
+await pgd.waitForTimeout(300);
+const stock = await pgd.evaluate(() =>
+  [...document.querySelectorAll("canvas.paper")].map((cv) => {
+    const g = cv.getContext("webgl", { preserveDrawingBuffer: true });
+    const b = new Uint8Array(4);
+    g.readPixels(Math.floor(cv.width / 2), Math.floor(cv.height / 2), 1, 1, g.RGBA, g.UNSIGNED_BYTE, b);
+    const face = getComputedStyle(cv.parentElement).backgroundColor.match(/\d+/g).map(Number);
+    return Math.max(...face.map((v, i) => Math.abs(v - b[i])));
+  })
+);
+check("the paper follows the theme toggle, not the OS setting", stock.length === 2 && stock.every((d) => d < 16), JSON.stringify(stock));
+await ctxGlDark.close();
+
 // Progressive enhancement is a claim, so it gets tested: with WebGL refused,
 // the CSS grain must come back and the deck must still deal.
 const ctxNoGl = await browser.newContext({ viewport: { width: 390, height: 844 } });
